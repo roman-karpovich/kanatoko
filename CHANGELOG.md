@@ -2,6 +2,18 @@
 
 All notable changes to Kanatoko are documented in this file.
 
+## 27.0.3 - Unreleased
+
+- Relax the exact `=x.y.z` requirements on third-party dependencies to caret
+  ranges (`serde 1.0.228`, `serde_json 1.0.157`, `base64 0.22`, `ureq 2.12`,
+  `sha2 0.10.9`). serde 1.0.229 was yanked, so a new project without a
+  lockfile could not resolve `kanatoko` with the `capture` feature. Exact
+  pins also conflicted with integrators' own dependency trees; use your
+  lockfile for reproducible builds.
+- Raise the serde_json floor to 1.0.157 for RUSTSEC-2026-0649,
+  RUSTSEC-2026-0650 and RUSTSEC-2026-0659.
+- The Stellar and Soroban requirements are unchanged.
+
 ## 27.0.2 - 2026-07-23
 
 - Bind cached state values to the complete captured ledger anchor and probe the
