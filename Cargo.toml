@@ -1,6 +1,6 @@
 [package]
 name = "kanatoko"
-version = "28.1.0"
+version = "28.1.1"
 edition = "2021"
 rust-version = "1.91"
 description = "Test Soroban contracts against captured Stellar network state"
@@ -17,17 +17,17 @@ default = []
 capture = ["dep:base64", "dep:serde", "dep:serde_json", "dep:ureq"]
 
 [dependencies]
-base64 = { version = "=0.22.1", optional = true }
-serde = { version = "=1.0.229", features = ["derive"], optional = true }
-serde_json = { version = "=1.0.151", optional = true }
-sha2 = "=0.10.9"
+base64 = { version = "0.22", optional = true }
+serde = { version = "1.0.228", features = ["derive"], optional = true }
+serde_json = { version = "1.0.157", optional = true }
+sha2 = "0.10.9"
 # Keep these major ranges aligned with the Kanatoko release major. soroban-sdk
 # pins its compatible Host patch, so Cargo resolves one shared runtime.
 soroban-env-host = "28"
 soroban-ledger-snapshot = "28"
 soroban-sdk = { version = "28", features = ["testutils"] }
 thiserror = "2"
-ureq = { version = "=2.12.1", default-features = false, features = ["json", "tls"], optional = true }
+ureq = { version = "2.12", default-features = false, features = ["json", "tls"], optional = true }
 
 [[bin]]
 name = "capture-aquarius-xlm-usdc-cp"
