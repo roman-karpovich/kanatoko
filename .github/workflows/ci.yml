@@ -47,3 +47,32 @@ jobs:
         env:
           RUSTDOCFLAGS: "-D warnings"
         run: cargo doc --locked --all-features --no-deps
+
+  fresh-consumer:
+    name: Resolve as a new dependency without a lockfile
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "${RUST_TOOLCHAIN}" --profile minimal
+          rustup default "${RUST_TOOLCHAIN}"
+
+      # A new project has no lockfile, so it resolves every requirement in
+      # Cargo.toml against today's registry. This catches requirements that
+      # no longer resolve, such as an exact pin on a yanked version.
+      - name: Build a fresh consumer with the capture feature
+        run: |
+          set -euo pipefail
+          consumer="${RUNNER_TEMP}/fresh-consumer"
+          cargo new --lib "${consumer}" --vcs none --edition 2021
+          cd "${consumer}"
+          cargo add --path "${GITHUB_WORKSPACE}" --features capture
+          rm -f Cargo.lock
+          cargo generate-lockfile
+          cargo tree --invert serde --depth 0
+          cargo tree --invert serde_json --depth 0
+          cargo check
+          cargo test --no-run
