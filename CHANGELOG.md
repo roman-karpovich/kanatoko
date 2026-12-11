@@ -2,7 +2,19 @@
 
 All notable changes to Kanatoko are documented in this file.
 
-## 30.1.0 - Unreleased
+## 30.1.1 - Unreleased
+
+- Relax the exact `=x.y.z` requirements on third-party dependencies to caret
+  ranges (`serde 1.0.228`, `serde_json 1.0.157`, `base64 0.22`, `ureq 2.12`,
+  `sha2 0.10.9`). serde 1.0.229 was yanked, so a new project without a
+  lockfile could not resolve `kanatoko` with the `capture` feature. Exact
+  pins also conflicted with integrators' own dependency trees; use your
+  lockfile for reproducible builds.
+- Raise the serde_json floor to 1.0.157 for RUSTSEC-2026-0649,
+  RUSTSEC-2026-0650 and RUSTSEC-2026-0659.
+- The Stellar and Soroban requirements are unchanged.
+
+## 30.1.0 - 2026-11-27
 
 - Replay Protocol 29 and 30 captures in one Rust test binary by default.
   Projects using Soroban SDK 25 through 30 can keep their SDK and exchange
