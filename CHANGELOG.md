@@ -2,7 +2,14 @@
 
 All notable changes to Kanatoko are documented in this file.
 
-## 30.1.1 - Unreleased
+## 30.1.2 - 2026-12-21
+
+- Update the lockfile to Soroban SDK and ledger snapshot 30.1.0. Projects
+  pinned to SDK 30.0.0 can keep that version. CI now replays the Protocol 29
+  and 30 Soroswap captures with both SDK versions.
+- The public API, Host versions and fixture format are unchanged.
+
+## 30.1.1 - 2026-12-11
 
 - Relax the exact `=x.y.z` requirements on third-party dependencies to caret
   ranges (`serde 1.0.228`, `serde_json 1.0.157`, `base64 0.22`, `ureq 2.12`,

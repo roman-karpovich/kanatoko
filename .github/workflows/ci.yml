@@ -57,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sdk: ["25.3.2", "26.1.1", "27.0.6", "28.0.0", "29.0.1", "30.0.0"]
+        sdk: ["25.3.2", "26.1.1", "27.0.6", "28.0.0", "29.0.1", "30.0.0", "30.1.0"]
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
