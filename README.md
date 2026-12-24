@@ -433,6 +433,38 @@ fork, and ordinary Rust code between the calls runs once. Use a separate cache
 path for a materially different scenario. If calls must observe each other's
 contract mutations, keep them inside the same `.run(...)` closure.
 
+### One fixture for several tests
+
+Tests can share a fixture by passing the same `.cache(path)`. An online run
+keeps every ledger key already in the file, reloads their values at one ledger
+and adds the keys its own scenario needs. To fill the file:
+
+1. Give each test the same explicit `.cache("fixtures/my-protocol.json")`. The
+   default path differs per test.
+2. Run the tests online one at a time, because parallel runs overwrite each
+   other's file: `cargo test -- --test-threads=1`.
+3. Add `.offline()` and run them all again. Each online run may have moved the
+   fixture to a newer ledger, so check that expected prices and balances still
+   hold.
+
+Do not use `.refresh()` while filling the file: it discards the keys collected
+by the other tests.
+
+### When a scenario fails
+
+`cargo test` shows these explanations in the output of the failing test:
+
+- **`ScenarioPanicked`**: the panic message and location are printed to stderr
+  before the error is returned. For a panic inside the SDK or Host, set
+  `RUST_BACKTRACE=1` to find the line of your test.
+- **`UnknownLedgerKeys`, often after `Error(Storage, InternalError)`**: the
+  fixture lacks entries that the scenario uses. They are listed on stderr. Run
+  the scenario once without `.offline()` to add them.
+- **WASM over the size limit**: the SDK enforces mainnet resource limits, so
+  `deploy` and `replace_wasm` reject contract code over 131,072 bytes. Use an
+  optimized release build, or call
+  `fork.env().cost_estimate().disable_resource_limits()` first.
+
 ### Controlling time
 
 A scenario can move ledger time with the SDK's own `Ledger` test utility.
