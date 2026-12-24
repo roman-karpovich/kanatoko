@@ -18,15 +18,11 @@ use std::{
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use soroban_env_host::{
-    testutils::call_with_suppressed_panic_hook,
-    xdr::{
-        ConfigSettingEntry, ConfigSettingId, ContractDataDurability, ContractExecutable,
-        ContractExecutableExternalRef, Hash, LedgerEntry, LedgerEntryData, LedgerEntryExt,
-        LedgerHeader, LedgerKey, LedgerKeyConfigSetting, LedgerKeyContractCode,
-        LedgerKeyContractData, Limits, ReadXdr, ScAddress, ScErrorCode, ScErrorType, ScVal,
-        StateArchivalSettings, WriteXdr,
-    },
+use soroban_env_host::xdr::{
+    ConfigSettingEntry, ConfigSettingId, ContractDataDurability, ContractExecutable,
+    ContractExecutableExternalRef, Hash, LedgerEntry, LedgerEntryData, LedgerEntryExt,
+    LedgerHeader, LedgerKey, LedgerKeyConfigSetting, LedgerKeyContractCode, LedgerKeyContractData,
+    Limits, ReadXdr, ScAddress, ScErrorCode, ScErrorType, ScVal, StateArchivalSettings, WriteXdr,
 };
 use soroban_ledger_snapshot::LedgerSnapshot;
 use soroban_sdk::{
@@ -36,6 +32,7 @@ use soroban_sdk::{
 use thiserror::Error;
 
 use crate::{
+    diagnostics::{catch_silenced_panic, missing_entries_report},
     fixture::{executed_protocol_version, ProtocolPolicy, UnsupportedProtocol},
     runtime::{configure_fork_env, fork_env, ForkEnvSeed},
     FixtureError, FrozenFixture, StrictFork, SUPPORTED_PROTOCOL_VERSION,
@@ -268,9 +265,7 @@ impl CaptureBuilder {
                 materialized.ledger_info.protocol_version,
             ));
             let env = env_from_materialized(&materialized, source.clone());
-            let outcome = call_with_suppressed_panic_hook(AssertUnwindSafe(|| {
-                scenario(&env, local.clone(), source.clone());
-            }));
+            let outcome = catch_silenced_panic(|| scenario(&env, local.clone(), source.clone()));
 
             if let Some(failure) = source.take_failure() {
                 return Err(transport_error(
@@ -309,7 +304,8 @@ impl CaptureBuilder {
                 continue;
             }
 
-            if outcome.is_err() {
+            if let Err(panic) = outcome {
+                eprintln!("{panic}");
                 return Err(CaptureError::ScenarioPanicked);
             }
             if source.rpc_reads() != 0 {
@@ -648,8 +644,9 @@ impl CapturedFixture {
     /// Returns [`CaptureError::UnknownLedgerKeys`] if the scenario touches a
     /// key outside captured Present/Absent coverage, or
     /// [`CaptureError::ScenarioPanicked`] for any other contained panic. The
-    /// standard Rust panic hook still runs and can print the payload; never put
-    /// secrets in scenario panic messages.
+    /// missing ledger entries are listed on stderr. The standard Rust panic
+    /// hook still runs and can print the payload; never put secrets in scenario
+    /// panic messages.
     pub fn replay<F, R>(&self, scenario: F) -> Result<R, CaptureError>
     where
         F: FnOnce(&Env) -> R,
@@ -658,6 +655,29 @@ impl CapturedFixture {
     }
 
     pub(crate) fn replay_with_local<F, R>(&self, scenario: F) -> Result<R, CaptureError>
+    where
+        F: FnOnce(&Env, Rc<LocalLedger>, Rc<TrackingSource>) -> R,
+    {
+        self.replay_reporting(scenario, |missing| {
+            let ledger = self.fixture.ledger_snapshot().sequence_number;
+            eprintln!("{}", missing_entries_report(ledger, missing));
+        })
+    }
+
+    /// Replays without explaining missing entries, for a caller that recovers
+    /// from [`CaptureError::UnknownLedgerKeys`] by capturing them.
+    pub(crate) fn probe_with_local<F, R>(&self, scenario: F) -> Result<R, CaptureError>
+    where
+        F: FnOnce(&Env, Rc<LocalLedger>, Rc<TrackingSource>) -> R,
+    {
+        self.replay_reporting(scenario, |_| ())
+    }
+
+    fn replay_reporting<F, R>(
+        &self,
+        scenario: F,
+        report_missing: impl FnOnce(&BTreeSet<KeyId>),
+    ) -> Result<R, CaptureError>
     where
         F: FnOnce(&Env, Rc<LocalLedger>, Rc<TrackingSource>) -> R,
     {
@@ -698,6 +718,7 @@ impl CapturedFixture {
             }
         }
         if !unknown.is_empty() {
+            report_missing(&unknown);
             return Err(CaptureError::UnknownLedgerKeys {
                 count: unknown.len(),
             });
@@ -1249,11 +1270,19 @@ pub enum CaptureError {
     MissingReferencedCode,
     #[error("executable closure did not reach a fixed point in {rounds} rounds")]
     ExecutableClosureLimit { rounds: usize },
-    #[error("scenario panicked after reaching a ledger-key fixed point")]
+    /// The panic message and location are printed to stderr.
+    #[error(
+        "scenario panicked after reaching a ledger-key fixed point; its message and location \
+         were printed to stderr"
+    )]
     ScenarioPanicked,
     #[error("scenario did not reach a ledger-key fixed point in {rounds} rounds")]
     FixedPointLimit { rounds: usize },
-    #[error("strict replay touched {count} unknown ledger key(s)")]
+    /// The missing entries are listed on stderr.
+    #[error(
+        "strict replay touched {count} unknown ledger key(s): the fixture does not contain them; \
+         run the scenario once with network access to add them"
+    )]
     UnknownLedgerKeys { count: usize },
     #[error("capture bundle I/O failed during {operation}")]
     CaptureBundleIo {
@@ -3330,6 +3359,75 @@ mod tests {
             })
             .unwrap_err();
         assert!(matches!(transport_error, CaptureError::Transport { .. }));
+    }
+
+    #[test]
+    fn capture_prints_the_message_and_location_of_a_scenario_panic_once() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "capture::tests::child_scenario_panics"])
+            .args(["--ignored", "--nocapture"])
+            .env("RUST_BACKTRACE", "0")
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8(output.stderr).unwrap();
+
+        assert!(output.status.success(), "{stderr}");
+        // Discovery runs the scenario more than once; only the panic that ends
+        // the capture is printed.
+        assert_eq!(stderr.matches("pool must be paused").count(), 1, "{stderr}");
+        assert!(
+            stderr.contains(&format!("panicked during capture at {}:", file!())),
+            "{stderr}"
+        );
+    }
+
+    #[test]
+    #[ignore = "run by capture_prints_the_message_and_location_of_a_scenario_panic_once"]
+    fn child_scenario_panics() {
+        let fake = FakeTransport::from_soroswap_snapshot();
+        let key = data_key(parse_legacy_contract_address(PAIR_ID).unwrap(), 889);
+        let passes = Cell::new(0);
+        let error = builder(&fake)
+            .capture(|env| {
+                passes.set(passes.get() + 1);
+                let _ = env.host().get_ledger_entry(&Rc::new(key.clone()));
+                panic!("pool must be paused");
+            })
+            .unwrap_err();
+
+        assert!(matches!(error, CaptureError::ScenarioPanicked));
+        assert!(passes.get() > 1);
+    }
+
+    #[test]
+    fn scenarios_run_in_turn_fill_one_cache_that_replays_each_of_them_offline() {
+        use crate::auto::AutoRunner;
+
+        let fake = FakeTransport::from_soroswap_snapshot();
+        let path = test_bundle_path("auto-runner-shared-cache");
+        let contract = parse_legacy_contract_address(PAIR_ID).unwrap();
+        let keys = [data_key(contract.clone(), 890), data_key(contract, 891)];
+        let run = |key: &LedgerKey, offline: bool| {
+            let mut runner =
+                AutoRunner::with_builder(builder(&fake), MAINNET_PASSPHRASE).cache(&path);
+            if offline {
+                runner = runner.offline();
+            }
+            runner
+                .run(|fork| {
+                    let entry = fork.env().host().get_ledger_entry(&Rc::new(key.clone()));
+                    assert!(entry.unwrap().is_none());
+                })
+                .unwrap();
+        };
+
+        for key in &keys {
+            run(key, false);
+        }
+        for key in &keys {
+            run(key, true);
+        }
+        fs::remove_file(path).unwrap();
     }
 
     #[test]

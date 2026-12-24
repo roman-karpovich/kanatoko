@@ -24,6 +24,7 @@ use thiserror::Error;
 use crate::{
     canonical_ledger_digest,
     capture::{KeyId, LookupState},
+    diagnostics::describe_keys,
     fixture::executed_protocol_version,
     runtime::{fork_env, network_ledger_snapshot, ForkEnvSeed},
     FixtureError,
@@ -861,7 +862,10 @@ fn update_coverage(
 /// Fail-closed errors from strict local execution.
 #[derive(Debug, Error)]
 pub enum StrictForkError {
-    #[error("strict fork touched {count} unknown ledger key(s)")]
+    #[error(
+        "strict fork touched {count} unknown ledger key(s) that the fixture does not contain:{}",
+        describe_keys(keys)
+    )]
     UnknownLedgerKeys { count: usize, keys: Vec<Vec<u8>> },
     #[error("mock-exact authorization tree did not match")]
     AuthTreeMismatch,

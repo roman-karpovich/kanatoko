@@ -2,6 +2,19 @@
 
 All notable changes to Kanatoko are documented in this file.
 
+## Unreleased
+
+- Print the message and location of the panic that ends a capture to stderr.
+  Previously capture returned `ScenarioPanicked` and discarded both. As with
+  replay, scenario panic messages must not contain secrets.
+- List the ledger entries missing from a fixture when a replay fails with
+  `UnknownLedgerKeys`, and say how to add them. `StrictForkError` names them
+  in its message.
+- Explain a `deploy` or `replace_wasm` that exceeds the SDK's resource limits:
+  the panic gives the WASM size, the limit and the call that lifts it.
+- Document how several tests can fill and share one fixture.
+- No public type or signature changes.
+
 ## 30.0.0 - 2026-11-24
 
 - Move the Protocol 30 line to stable `soroban-sdk` and

@@ -5,7 +5,7 @@ use std::{
     collections::BTreeSet,
     fmt::Write as _,
     fs,
-    panic::{catch_unwind, AssertUnwindSafe, Location},
+    panic::{catch_unwind, resume_unwind, AssertUnwindSafe, Location},
     path::{Path, PathBuf},
     rc::Rc,
 };
@@ -13,15 +13,17 @@ use std::{
 use sha2::{Digest, Sha256};
 use soroban_env_host::{
     xdr::{
-        AccountEntry, AccountEntryExt, AccountId, ContractExecutable, ContractId, Hash,
-        LedgerEntry, LedgerEntryData, LedgerEntryExt, LedgerKey, LedgerKeyAccount, PublicKey,
-        ScAddress, ScSymbol, ScVal, SequenceNumber, String32, Thresholds, Uint256, VecM,
+        AccountEntry, AccountEntryExt, AccountId, ContractEventBody, ContractExecutable,
+        ContractId, Hash, LedgerEntry, LedgerEntryData, LedgerEntryExt, LedgerKey,
+        LedgerKeyAccount, PublicKey, ScAddress, ScError, ScErrorCode, ScSymbol, ScVal,
+        SequenceNumber, String32, Thresholds, Uint256, VecM,
     },
-    InvocationResources,
+    InvocationResourceLimits, InvocationResources,
 };
 use soroban_sdk::{
-    testutils::Address as _, Address, ConstructorArgs, Env, IntoVal, MuxedAddress, Symbol,
-    TryFromVal, Val, Vec as SorobanVec,
+    testutils::{cost_estimate::NetworkInvocationResourceLimits as _, Address as _},
+    Address, ConstructorArgs, Env, IntoVal, MuxedAddress, Symbol, TryFromVal, Val,
+    Vec as SorobanVec,
 };
 use thiserror::Error;
 
@@ -29,6 +31,7 @@ use crate::{
     capture::{
         contract_instance_key, LocalLedger, TrackingSource, MAINNET_PASSPHRASE, TESTNET_PASSPHRASE,
     },
+    diagnostics::panic_message,
     fixture::{executed_protocol_version, ProtocolPolicy},
     runtime::{fork_env, network_ledger_snapshot, restore_network_protocol, ForkEnvSeed},
     strict::{
@@ -305,7 +308,9 @@ impl AutoRunner {
     /// # Errors
     ///
     /// Returns a capture, cache validation, offline-cache, or strict replay
-    /// error. Scenario panics remain opaque at this boundary.
+    /// error. Scenario panics remain opaque at this boundary: their message
+    /// and location, like the ledger entries missing from an offline fixture,
+    /// are printed to stderr.
     pub fn run<F>(&self, scenario: F) -> Result<AutoRun, AutoRunError>
     where
         F: for<'a> Fn(&ScenarioFork<'a>),
@@ -361,7 +366,10 @@ impl AutoRunner {
                     self.protocol_policy,
                 )?;
                 if builder.cached_anchor_is_current(&cached)? {
-                    match replay(&cached, scenario) {
+                    let probed = cached.probe_with_local(|env, local, source| {
+                        scenario(&ScenarioFork::new(env, local, Some(source)));
+                    });
+                    match probed {
                         Ok(()) => {
                             return Ok(AutoRun {
                                 fixture: cached,
@@ -810,8 +818,12 @@ impl<'a> ScenarioFork<'a> {
     ///
     /// Panics if the generated address collides with captured network state,
     /// the WASM is invalid, its constructor fails, or the Host rejects local
-    /// installation.
+    /// installation. Installation is subject to the mainnet resource limits
+    /// that the SDK enforces by default, including the maximum WASM size. To
+    /// test a larger debug build, first call
+    /// `fork.env().cost_estimate().disable_resource_limits()`.
     #[must_use]
+    #[track_caller]
     pub fn deploy<A>(&self, wasm: &[u8], constructor_args: A) -> Address
     where
         A: ConstructorArgs,
@@ -846,7 +858,9 @@ impl<'a> ScenarioFork<'a> {
 
         self.local_ledger.mark_address(address_xdr);
         self.local_ledger.mark_code(Sha256::digest(wasm).into());
-        self.env.register_at(&address, wasm, constructor_args)
+        self.explain_resource_limits(wasm, || {
+            self.env.register_at(&address, wasm, constructor_args)
+        })
     }
 
     /// Replaces an existing captured contract's WASM without changing its
@@ -869,7 +883,9 @@ impl<'a> ScenarioFork<'a> {
     /// # Panics
     ///
     /// Panics if `contract` is not an existing WASM contract, `wasm` is
-    /// invalid, or the Host rejects the local code override.
+    /// invalid, or the Host rejects the local code override. The resource
+    /// limits described for [`Self::deploy`] apply here too.
+    #[track_caller]
     pub fn replace_wasm(&self, contract: &Address, wasm: &[u8]) -> [u8; 32] {
         let address = ScAddress::from(contract);
         assert!(
@@ -898,7 +914,8 @@ impl<'a> ScenarioFork<'a> {
 
         let wasm_sha256: [u8; 32] = Sha256::digest(wasm).into();
         self.local_ledger.mark_code(wasm_sha256);
-        let uploaded = self.env.deployer().upload_contract_wasm(wasm);
+        let uploaded =
+            self.explain_resource_limits(wasm, || self.env.deployer().upload_contract_wasm(wasm));
         assert_eq!(
             uploaded.to_array(),
             wasm_sha256,
@@ -912,6 +929,36 @@ impl<'a> ScenarioFork<'a> {
             .expect("the Host must accept the local code override");
 
         wasm_sha256
+    }
+
+    /// Runs a local installation. If the Host stops it with a budget error,
+    /// panics with the WASM size, the limit and the way to lift it.
+    #[track_caller]
+    fn explain_resource_limits<R>(&self, wasm: &[u8], install: impl FnOnce() -> R) -> R {
+        let payload = match catch_unwind(AssertUnwindSafe(install)) {
+            Ok(installed) => return installed,
+            Err(payload) => payload,
+        };
+        let exceeded = ScVal::Error(ScError::Budget(ScErrorCode::ExceededLimit));
+        // Inspection is best effort here: the original panic is kept either way.
+        let limited = detached_diagnostics(self.env).is_ok_and(|events| {
+            events.iter().any(|event| {
+                let ContractEventBody::V0(body) = &event.event.body;
+                body.topics.contains(&exceeded)
+            })
+        });
+        if !limited {
+            resume_unwind(payload);
+        }
+        panic!(
+            "installing a {}-byte local WASM exceeded the resource limits that the SDK enforces by \
+             default (mainnet accepts at most {} bytes of contract code). Build the WASM with the \
+             release profile and optimize it, or call \
+             `fork.env().cost_estimate().disable_resource_limits()` before installing it.\n{}",
+            wasm.len(),
+            InvocationResourceLimits::mainnet().max_contract_code_entry_size_bytes,
+            panic_message(payload.as_ref()),
+        );
     }
 
     /// Enables the SDK's explicit record-and-mock authorization mode.
@@ -1170,7 +1217,7 @@ pub enum AutoRunError {
 mod tests {
     use soroban_env_host::xdr::{
         ContractDataDurability, ContractDataEntry, ContractExecutableExternalRef, ExtensionPoint,
-        LedgerKeyContractData, ScError, ScString,
+        LedgerKeyContractData, ScString,
     };
     use soroban_sdk::testutils::{EnvTestConfig, Ledger as _};
 
@@ -1442,6 +1489,66 @@ mod tests {
             env.host().get_ledger_entry(&reference_key).unwrap(),
             reference_before
         );
+    }
+
+    /// The stateful fixture with an ignored custom section of 140,000 bytes.
+    fn oversized_wasm() -> Vec<u8> {
+        const PADDING: u32 = 140_000;
+        let mut wasm = stateful::WASM.to_vec();
+        wasm.push(0);
+        // Section size in LEB128: a one-byte name length, the name, padding.
+        let size = PADDING + 2;
+        let low = size.to_le_bytes();
+        assert!(size < 1 << 21);
+        wasm.push(low[0] | 0x80);
+        wasm.push(((size >> 7).to_le_bytes()[0]) | 0x80);
+        wasm.push((size >> 14).to_le_bytes()[0]);
+        wasm.extend([1, b'x']);
+        wasm.resize(wasm.len() + PADDING as usize, 0);
+        wasm
+    }
+
+    fn panic_text(run: impl FnOnce()) -> String {
+        let payload = catch_unwind(AssertUnwindSafe(run)).expect_err("the call must panic");
+        panic_message(payload.as_ref())
+    }
+
+    #[test]
+    fn oversized_wasm_failure_names_the_size_the_limit_and_the_way_out() {
+        let mut env = Env::default();
+        env.set_config(EnvTestConfig {
+            capture_snapshot_at_drop: false,
+        });
+        let fork = ScenarioFork::new(&env, Rc::new(LocalLedger::default()), None);
+        let wasm = oversized_wasm();
+        let installed = fork.deploy(stateful::WASM, (0_i64,));
+
+        for text in [
+            panic_text(|| {
+                let _ = fork.deploy(&wasm, (0_i64,));
+            }),
+            panic_text(|| {
+                let _ = fork.replace_wasm(&installed, &wasm);
+            }),
+        ] {
+            assert!(
+                text.contains(&format!("installing a {}-byte local WASM", wasm.len())),
+                "{text}"
+            );
+            assert!(text.contains("131072 bytes"), "{text}");
+            assert!(text.contains("disable_resource_limits()"), "{text}");
+            assert!(text.contains("Error(Budget, ExceededLimit)"), "{text}");
+        }
+
+        // An unrelated installation failure keeps its own message.
+        let text = panic_text(|| {
+            let _ = fork.deploy(b"not wasm", ());
+        });
+        assert!(!text.contains("disable_resource_limits()"), "{text}");
+
+        env.cost_estimate().disable_resource_limits();
+        let candidate = fork.deploy(&wasm, (5_i64,));
+        assert_eq!(fork.invoke::<i64>(&candidate, "get", ()), 5);
     }
 
     #[test]

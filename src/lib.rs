@@ -16,9 +16,11 @@
 //! ledger exactly one protocol ahead. Captures keep the real network protocol;
 //! only the ledger protocol given to the Host is downgraded.
 //!
-//! Capture discovery suppresses panic-hook output and returns scenario panics
-//! as opaque errors. Strict replay still uses Rust's standard panic hook, so
-//! scenario panic messages must never contain credentials or other secrets.
+//! Capture discovery suppresses panic-hook output between its passes and
+//! returns scenario panics as opaque errors. The message and location of the
+//! panic that ends a capture are printed to stderr. Strict replay uses Rust's
+//! standard panic hook. Scenario panic messages must therefore never contain
+//! credentials or other secrets.
 
 mod fixture;
 mod runtime;
@@ -27,6 +29,8 @@ mod runtime;
 mod auto;
 #[cfg(feature = "capture")]
 mod capture;
+#[cfg(feature = "capture")]
+mod diagnostics;
 #[cfg(feature = "capture")]
 mod strict;
 
