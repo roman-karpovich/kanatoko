@@ -508,3 +508,5 @@ cargo clippy --locked --all-targets --all-features -- -D warnings
 ```
 
 See [MISSION.md](MISSION.md) for the project principles.
+[docs/comparison.md](docs/comparison.md) covers other tools for testing on network
+state, and [docs/releasing.md](docs/releasing.md) explains how to publish a release.
