@@ -1138,6 +1138,12 @@ impl<'a> ScenarioFork<'a> {
                 inspection_failed = true;
             }
         }
+        let stored = self
+            .env
+            .host()
+            .get_stored_entries()
+            .map_err(|_| StrictForkError::HostInspection)?;
+        source.adopt_uploaded_code(&stored);
         let unknown = source.unknown_keys();
         if !unknown.is_empty() {
             return Err(StrictForkError::UnknownLedgerKeys {

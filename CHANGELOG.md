@@ -2,6 +2,18 @@
 
 All notable changes to Kanatoko are documented in this file.
 
+## Unreleased
+
+- Treat code that a scenario registers or uploads through the SDK as local,
+  like `fork.deploy`. `Env::register`, `Env::upload` and
+  `Deployer::upload_contract_wasm` no longer add code hashes, instances or
+  contract storage to the fixture, and a new build replays offline instead of
+  failing with `UnknownLedgerKeys`. Existing fixtures keep working. Contract
+  code that the scenario did not supply is still an unknown key.
+- Add an upgrade rehearsal in `examples/upgrade-rehearsal`: a contract upgrades
+  itself on captured state, and a build that passes its unit tests is rejected
+  because it loses the stored balances.
+
 ## 30.1.2 - 2026-12-21
 
 - Update the lockfile to Soroban SDK and ledger snapshot 30.1.0. Projects

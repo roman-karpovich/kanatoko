@@ -51,6 +51,30 @@ jobs:
           RUSTDOCFLAGS: "-D warnings"
         run: cargo doc --locked --all-features --no-deps
 
+  upgrade-example:
+    name: Upgrade rehearsal example
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "${RUST_TOOLCHAIN}" \
+            --profile minimal \
+            --component clippy \
+            --component rustfmt
+          rustup default "${RUST_TOOLCHAIN}"
+
+      # Not --locked: the example's lockfile names Kanatoko's own version, which
+      # changes with every release.
+      - name: Test the example
+        working-directory: examples/upgrade-rehearsal
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
   consumer-sdk:
     name: Replay with consumer SDK ${{ matrix.sdk }}
     runs-on: ubuntu-latest

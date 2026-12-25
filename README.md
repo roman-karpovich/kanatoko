@@ -161,6 +161,10 @@ production upgrade method or test its authorization, delays, events, fees, or
 signatures. If the replacement touches ledger keys absent from an older cache,
 an online run recaptures them; offline mode fails closed until then.
 
+To run the contract's own upgrade on captured state and compare its getters
+before and after, follow the
+[upgrade rehearsal example](https://github.com/roman-karpovich/kanatoko/tree/sdk-30/examples/upgrade-rehearsal).
+
 The cache file is generated automatically under `.kanatoko/` from the selected
 network, test thread name, and runner callsite. The first run discovers the
 scenario's network dependencies. Each later online run probes the current
@@ -333,7 +337,15 @@ let typed = app::Client::new(fork.env(), &app_id);
 let value = fork.invoke::<i128>(&app_id, "value", ());
 ```
 
-Local IDs are deterministic, network-scoped hashes rather than the SDK's
+Code supplied through the SDK itself is local as well: `fork.env().register(...)`
+with WASM or a contract type, and `deployer().upload_contract_wasm(...)`. Its
+code hash, address and storage never enter the fixture, so a rebuilt contract
+or an additional registration replays offline without a new capture. Three
+things remain captured network state: token balances of a local address, a
+contract registered with `register_at` at an address you chose, and
+`register_stellar_asset_contract_v2`.
+
+`fork.deploy` IDs are deterministic, network-scoped hashes rather than the SDK's
 small counter addresses, which can already hold balances on a live network.
 An existing contract instance at the generated ID is still rejected.
 Upgrading from counter-based IDs changes the keys touched by a scenario:
