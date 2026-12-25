@@ -2,6 +2,13 @@
 
 All notable changes to Kanatoko are documented in this file.
 
+## Unreleased
+
+- Add the `replay` feature for tests that only replay committed fixtures. It
+  has the same API as `capture` without the HTTP and TLS packages; next to
+  `soroban-sdk` it adds 3 packages to a lockfile instead of 48. Existing
+  features and defaults are unchanged and still include `capture`.
+
 ## 30.1.2 - 2026-12-21
 
 - Update the lockfile to Soroban SDK and ledger snapshot 30.1.0. Projects

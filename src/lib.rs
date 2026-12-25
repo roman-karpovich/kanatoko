@@ -8,6 +8,8 @@
 //! The `capture` feature provides mainnet and testnet runners that record ledger
 //! reads during execution and replay the same scenario offline. Imported client
 //! WASM supplies ABI bindings. Captured contract instances and WASM execute.
+//! The `replay` feature has the same API without the HTTP and TLS packages, for
+//! tests that only replay saved fixtures.
 //!
 //! Kanatoko does not emulate transactions or claim network-faithful execution.
 //!
@@ -22,29 +24,29 @@
 //! as opaque errors. Strict replay still uses Rust's standard panic hook, so
 //! scenario panic messages must never contain credentials or other secrets.
 
-#[cfg(feature = "host-30")]
+#[cfg(feature = "replay")]
 pub mod multihost;
 
 mod fixture;
 mod runtime;
 
-#[cfg(feature = "capture")]
+#[cfg(feature = "replay")]
 mod auto;
-#[cfg(feature = "capture")]
+#[cfg(feature = "replay")]
 mod capture;
-#[cfg(feature = "capture")]
+#[cfg(feature = "replay")]
 mod strict;
 
-#[cfg(feature = "capture")]
+#[cfg(feature = "replay")]
 pub use auto::{
     mainnet, testnet, AutoRun, AutoRunError, AutoRunner, CacheStatus, InvocationReport,
     PreviewAuth, ScenarioFork,
 };
-#[cfg(feature = "capture")]
+#[cfg(feature = "replay")]
 pub use capture::{
     CaptureBuilder, CaptureError, CaptureProvenance, CaptureReport, CapturedFixture,
 };
-#[cfg(feature = "capture")]
+#[cfg(feature = "replay")]
 pub use strict::{
     AppliedAuthMode, AuthMode, AuthorizationTree, CandidateInstallMode, CandidateRegistration,
     DetachedEvent, ExecutionMode, InvocationFailure, InvokeErrorKind, InvokeOutcome, InvokeRequest,
