@@ -1,0 +1,12 @@
+[package]
+name = "rehearsal"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[test]]
+name = "rehearsal"
+path = "tests/rehearsal.rs"
+
+[dev-dependencies]
+kanatoko = { path = "../../..", default-features = false, features = ["capture"] }

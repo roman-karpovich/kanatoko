@@ -161,6 +161,10 @@ production upgrade method or test its authorization, delays, events, fees, or
 signatures. If the replacement touches ledger keys absent from an older cache,
 an online run recaptures them; offline mode fails closed until then.
 
+To run the contract's own upgrade on captured state and compare its getters
+before and after, follow the
+[upgrade rehearsal example](https://github.com/roman-karpovich/kanatoko/tree/sdk-30/examples/upgrade-rehearsal).
+
 The cache file is generated automatically under `.kanatoko/` from the selected
 network, test thread name, and runner callsite. The first run discovers the
 scenario's network dependencies. Each later online run probes the current

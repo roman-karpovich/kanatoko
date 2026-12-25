@@ -1,0 +1,212 @@
+{
+  "schema_version": 2,
+  "ledger_snapshot": {
+    "protocol_version": 30,
+    "sequence_number": 429,
+    "timestamp": 1798204911,
+    "network_id": "baefd734b8d3e48472cff83912375fedbc7573701912fe308af730180f97d74a",
+    "base_reserve": 5000000,
+    "min_persistent_entry_ttl": 120960,
+    "min_temp_entry_ttl": 16,
+    "max_entry_ttl": 3110400,
+    "ledger_entries": [
+      {
+        "entry": {
+          "last_modified_ledger_seq": 166,
+          "data": {
+            "account": {
+              "account_id": "GAWJUH6LWQYBMSX7UZTXLCVL53DC33JDNJ5SKTMTUYRUCDCSWS5M4GB3",
+              "balance": "99999870411",
+              "seq_num": "661424963589",
+              "num_sub_entries": 0,
+              "inflation_dest": null,
+              "flags": 0,
+              "home_domain": "",
+              "thresholds": "01000000",
+              "signers": [],
+              "ext": {
+                "v1": {
+                  "liabilities": {
+                    "buying": "0",
+                    "selling": "0"
+                  },
+                  "ext": {
+                    "v2": {
+                      "num_sponsored": 0,
+                      "num_sponsoring": 0,
+                      "signer_sponsoring_i_ds": [],
+                      "ext": {
+                        "v3": {
+                          "ext": "v0",
+                          "seq_ledger": 166,
+                          "seq_time": "1798204647"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": null
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 163,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CCX5JXHXQKAKJWFDR7QXYTMWJ2W2X6R2ET5CE32RZIY5KOFBRNUGODZI",
+              "key": {
+                "vec": [
+                  {
+                    "symbol": "Balance"
+                  },
+                  {
+                    "address": "GDHG2UHJFQZAUGQF7ITE6UNLNH7ONWF7RHON6ZCKZI2PA6VI2O2UNBAG"
+                  }
+                ]
+              },
+              "durability": "persistent",
+              "val": {
+                "i128": "300"
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 121122
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 166,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CCX5JXHXQKAKJWFDR7QXYTMWJ2W2X6R2ET5CE32RZIY5KOFBRNUGODZI",
+              "key": {
+                "vec": [
+                  {
+                    "symbol": "Balance"
+                  },
+                  {
+                    "address": "GD4NXXLWLQFKEDLVJ75K75JQPXKMHUST7PTKYLPGXBM6AQOKC65W3XG5"
+                  }
+                ]
+              },
+              "durability": "persistent",
+              "val": {
+                "i128": "1250"
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 121119
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 166,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CCX5JXHXQKAKJWFDR7QXYTMWJ2W2X6R2ET5CE32RZIY5KOFBRNUGODZI",
+              "key": "ledger_key_contract_instance",
+              "durability": "persistent",
+              "val": {
+                "contract_instance": {
+                  "executable": {
+                    "wasm": "244a853e4497a05ba9f7111a73fabb8a1668db1d81fe681cb23a5ce835fdf5e2"
+                  },
+                  "storage": [
+                    {
+                      "key": {
+                        "vec": [
+                          {
+                            "symbol": "Admin"
+                          }
+                        ]
+                      },
+                      "val": {
+                        "address": "GAWJUH6LWQYBMSX7UZTXLCVL53DC33JDNJ5SKTMTUYRUCDCSWS5M4GB3"
+                      }
+                    },
+                    {
+                      "key": {
+                        "vec": [
+                          {
+                            "symbol": "Total"
+                          }
+                        ]
+                      },
+                      "val": {
+                        "i128": "1550"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 121117
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 156,
+          "data": {
+            "contract_code": {
+              "ext": {
+                "v1": {
+                  "ext": "v0",
+                  "cost_inputs": {
+                    "ext": "v0",
+                    "n_instructions": 634,
+                    "n_functions": 17,
+                    "n_globals": 4,
+                    "n_table_entries": 0,
+                    "n_types": 11,
+                    "n_data_segments": 5,
+                    "n_elem_segments": 0,
+                    "n_imports": 11,
+                    "n_exports": 10,
+                    "n_data_segment_bytes": 544
+                  }
+                }
+              },
+              "hash": "244a853e4497a05ba9f7111a73fabb8a1668db1d81fe681cb23a5ce835fdf5e2",
+              "code": "0061736d01000000013f0b60027e7e017e60017e017e6000017e60027f7e0060037e7e7e017e60057e7e7e7e7e0060027e7e0060037f7f7f0060027f7f017e60027e7e017f60017f0002430b016c015f0004016c01310000016101300001016201380001016c01360001017601670000016901380001016901370001016c013000000162016a000001690136000003121105000006070802090a030301020001020105030100110621047f01418080c0000b7f00419180c0000b7f00419180c0000b7f0041a080c0000b07650a066d656d6f727902000d5f5f636f6e7374727563746f7200160561646d696e001705617761726400180762616c616e6365001905746f74616c001a0775706772616465001b015f03010a5f5f646174615f656e6403020b5f5f686561705f6261736503030c01010ae80911130020002001100c20022003100d200410001a0bcc0101027f230041106b220224000240024002400240024002402000a741016b0e020102000b2002418080c0004105100f0c020b2002418580c0004105100f0c010b2002418a80c0004107100f20022802000d0120022903082100200220013703082002200037030020024102101021000c020b20022802000d0020022903082100230041106b2203240020032000370308200341086a4101101021002002420037030020022000370308200341106a2400200229030821002002290300500d010b000b200241106a240020000b38002000423f8720018542005220004280808080808080407d42ffffffffffffffff0056724504402000420886420b840f0b20012000100a0b0e0042012001200020014202100b0be20102047f017e230041106b2204240020022105200121060340027f02400240024020050440410120062d0000220341df00460d041a200341306b41ff0171410a490d02200341c1006b41ff0171411a490d032003413b6b200341e1006b41ff0171411a490d041a20042003ad4208864201843703002001ad4220864204842002ad422086420484100921070c010b20042007420886420e8422073702040b2000420037030020002007370308200441106a24000f0b2003412e6b0c010b200341356b0bad42ff01832007420686842107200541016b2105200641016a21060c000b000b16002000ad4220864204842001ad42208642048410050b2c01017e024042004200100c2200420210120440200042021001220042ff018342cd00510d01000b000b20000b0b002000200110084201510b5602017f017e230041206b22012400024042014200100c22024202101204402001200242021001101420012802004101470d01000b000b200129031021022000200129031837030820002002370300200141206a24000b6d02017f017e2000027e024002402001a741ff0171220241c5004704402002410b470d0220002001423f87370318200020014208873703100c010b20011006210320011007210120002003370318200020013703100b42000c010b20004283908080800137030842010b3703000b5902017f017e230041206b220224000240200042022001100c220142011012047e2002200142011001101420022802004101460d012002290318210320022903100542000b37030020002003370308200241206a24000f0b000b2500200042ff018342cd00520440000b42002000100c2000420210001a42004200100e42020b040010110bac0102017f047e230041106b220224000240200042ff018342cd0052200142ff018342045272450440101110021a20022000101520022903082203427f852003200320022903002204200142208822057c2206200454ad7c220485834200530d012002101320022903082201427f85200120012002290300220320057c2205200354ad7c220385834200530d0142022000200620044201100b20052003100e200241106a240042020f0b000b000b3401017f230041106b22012400200042ff018342cd00520440000b20012000101520012903002001290308100d200141106a24000b2602017f017e230041106b220024002000101320002903002000290308100d200041106a24000b34000240200042ff018342c800510440200010034280808080708342808080808004510d010b000b101110021a200010041a42020b0b1a0100418080c0000b1141646d696e546f74616c42616c616e6365001e11636f6e7472616374656e766d6574617630000000000000001e00000000006f0e636f6e74726163746d65746176300000000000000005727376657200000000000006312e39322e3000000000000000000008727373646b7665720000002f33302e312e3023316134633265306634653830323635373565336238313064633637623439333836643362386363340000530e636f6e74726163746d65746176300000000000000006636c6976657200000000002f33302e302e3123663261376237343137356333343538356633623330613161626634326132643431636263633339300000b3020e636f6e747261637473706563763000000000000000000000000561646d696e0000000000000000000001000000130000000000000000000000056177617264000000000000020000000000000002746f0000000000130000000000000006616d6f756e7400000000000400000000000000000000000000000005746f74616c00000000000000000000010000000b00000000000000000000000762616c616e6365000000000100000000000000026f66000000000013000000010000000b000000000000000000000007757067726164650000000001000000000000000d6e65775f7761736d5f68617368000000000003ee000000200000000000000000000000000000000d5f5f636f6e7374727563746f7200000000000001000000000000000561646d696e0000000000001300000000"
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 121115
+      }
+    ]
+  },
+  "known_absent": [
+    "AAAABgAAAAAAAAAALJofy7QwFkr/pmd1iqvuxi3tI2p7JU2TpiNBDFK0us4AAAAVCyEDby6XMK4AAAAA",
+    "AAAABgAAAAAAAAAALJofy7QwFkr/pmd1iqvuxi3tI2p7JU2TpiNBDFK0us4AAAAVTOZfDWhWL+8AAAAA",
+    "AAAABgAAAAGv1Nz3goCk2KOP4XxNlk6tq/o6JPoib1HKMdU4oYtoZwAAABAAAAABAAAAAgAAAA8AAAAHQWNjb3VudAAAAAASAAAAAAAAAADObVDpLDIKGgX6Jk9Rq2n+5ti/idzfZErKNPB6qNO1RgAAAAE=",
+    "AAAABgAAAAGv1Nz3goCk2KOP4XxNlk6tq/o6JPoib1HKMdU4oYtoZwAAABAAAAABAAAAAgAAAA8AAAAHQWNjb3VudAAAAAASAAAAAAAAAAD42912XAqiDXVP+q/1MH3Uw9JT++asLea4WeBByhe7bQAAAAE="
+  ],
+  "report": {
+    "discovery_rounds": 2,
+    "present_entries": 5,
+    "absent_entries": 4,
+    "final_replay_rpc_reads": 0
+  },
+  "provenance": {
+    "rpc_origin": "http://localhost:18000",
+    "network_passphrase": "Standalone Network ; February 2017",
+    "ledger_sequence": 429,
+    "ledger_hash": "2fb2258cd66ef9b6d3752dc4681bdf6734b969e18cac3c3211c6be593a6088a3",
+    "protocol_version": 30
+  },
+  "ledger_digest": "60505a4ca2e8110c7527fb858ddce76bb410ca84c473cdd467ee4766c5411e63",
+  "inventory_digest": "903f034c871eb6d338a22a852f32d232acd50b42b732739cc821c25627cc1d70",
+  "canonical_digest": "00b7019854365f8706d416e6e83ea13a472cfe8e14a0cf31bb059ad4397248f9"
+}
