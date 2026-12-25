@@ -1,0 +1,21 @@
+{
+  "a_fits_80": ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
+  "b_needs_81": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ],
+  "empty": [],
+  "last": ["ends with [", "]", "a\nb"],
+  "mixed": [
+    null,
+    {
+      "vec": ["void", true, 7]
+    },
+    {
+      "map": {}
+    }
+  ],
+  "z": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+  ]
+}

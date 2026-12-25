@@ -33,6 +33,8 @@ mod auto;
 #[cfg(feature = "capture")]
 mod capture;
 #[cfg(feature = "capture")]
+mod fixture_json;
+#[cfg(feature = "capture")]
 mod strict;
 
 #[cfg(feature = "capture")]

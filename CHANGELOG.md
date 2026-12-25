@@ -2,6 +2,13 @@
 
 All notable changes to Kanatoko are documented in this file.
 
+## Unreleased
+
+- Write fixtures in the layout of Prettier's default options: short arrays of
+  plain values on one line, and a final newline. The README explains the setting
+  that Biome needs. The fixture schema and digests are unchanged, and existing
+  fixtures load as before.
+
 ## 30.1.2 - 2026-12-21
 
 - Update the lockfile to Soroban SDK and ledger snapshot 30.1.0. Projects
