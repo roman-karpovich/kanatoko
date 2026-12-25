@@ -10,7 +10,10 @@ use std::{
     panic::{catch_unwind, AssertUnwindSafe},
     path::{Path, PathBuf},
     rc::Rc,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex, PoisonError,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -22,10 +25,11 @@ use soroban_env_host::{
     testutils::call_with_suppressed_panic_hook,
     xdr::{
         ConfigSettingEntry, ConfigSettingId, ContractDataDurability, ContractExecutable,
-        ContractExecutableExternalRef, Hash, LedgerEntry, LedgerEntryData, LedgerEntryExt,
-        LedgerHeader, LedgerKey, LedgerKeyConfigSetting, LedgerKeyContractCode,
-        LedgerKeyContractData, Limits, ReadXdr, ScAddress, ScErrorCode, ScErrorType, ScVal,
-        StateArchivalSettings, WriteXdr,
+        ContractExecutableExternalRef, ContractId, ContractIdPreimage,
+        ContractIdPreimageFromAddress, Hash, HashIdPreimage, HashIdPreimageContractId, LedgerEntry,
+        LedgerEntryData, LedgerEntryExt, LedgerHeader, LedgerKey, LedgerKeyConfigSetting,
+        LedgerKeyContractCode, LedgerKeyContractData, Limits, ReadXdr, ScAddress, ScErrorCode,
+        ScErrorType, ScVal, StateArchivalSettings, Uint256, WriteXdr,
     },
 };
 use soroban_ledger_snapshot::LedgerSnapshot;
@@ -61,6 +65,12 @@ static TEMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) type KeyId = Vec<u8>;
 type PresentEntry = (Rc<LedgerEntry>, Option<u32>);
+/// One entry of the Host's storage; `None` when the key is known to be absent.
+type StoredEntry = (Rc<LedgerKey>, Option<PresentEntry>);
+
+/// How many values of the SDK's address counter are recognised as local by
+/// [`sdk_contract_ids`]. `Env::register` and `Address::generate` advance it.
+const SDK_ADDRESS_COUNTER_LIMIT: u64 = 1024;
 
 /// Ledger keys explicitly owned by local test setup rather than the captured
 /// network. Each scenario pass gets a fresh registry shared by its facade and
@@ -69,9 +79,74 @@ type PresentEntry = (Rc<LedgerEntry>, Option<u32>);
 pub(crate) struct LocalLedger {
     addresses: RefCell<BTreeSet<ScAddress>>,
     code_hashes: RefCell<BTreeSet<Hash>>,
+    /// Set only for passes that run on the SDK, where a scenario can register
+    /// contracts itself. See [`sdk_contract_ids`].
+    sdk_contract_ids: Option<Arc<BTreeSet<[u8; 32]>>>,
+}
+
+/// Contract IDs that `Env::register` derives for WASM on the given network.
+///
+/// The SDK creates the contract as if deployed by the contract whose ID is its
+/// address counter. No contract can have such an ID on a network, so nothing
+/// but the SDK can have created a contract at any of the derived IDs.
+fn sdk_contract_ids(network_id: [u8; 32]) -> Arc<BTreeSet<[u8; 32]>> {
+    type IdsByNetwork = BTreeMap<[u8; 32], Arc<BTreeSet<[u8; 32]>>>;
+    static IDS: Mutex<IdsByNetwork> = Mutex::new(BTreeMap::new());
+
+    IDS.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(network_id)
+        .or_insert_with(|| {
+            Arc::new(
+                (1..=SDK_ADDRESS_COUNTER_LIMIT)
+                    .map(|counter| sdk_contract_id(network_id, counter))
+                    .collect(),
+            )
+        })
+        .clone()
+}
+
+fn sdk_contract_id(network_id: [u8; 32], counter: u64) -> [u8; 32] {
+    let mut deployer = [0; 32];
+    deployer[24..].copy_from_slice(&counter.to_be_bytes());
+    let preimage = HashIdPreimage::ContractId(HashIdPreimageContractId {
+        network_id: Hash(network_id),
+        contract_id_preimage: ContractIdPreimage::Address(ContractIdPreimageFromAddress {
+            address: ScAddress::Contract(ContractId(Hash(deployer))),
+            salt: Uint256([0; 32]),
+        }),
+    });
+    let preimage = preimage
+        .to_xdr(Limits::none())
+        .expect("a fixed-size contract ID preimage always encodes");
+    Sha256::digest(preimage).into()
+}
+
+/// Whether an ID is an SDK test counter rather than a hash. Contract IDs and
+/// code hashes on a network are SHA-256 digests, which cannot have this form.
+fn is_sdk_counter(id: &[u8; 32]) -> bool {
+    id[..24] == [0; 24] && id[24..] != [0; 8]
 }
 
 impl LocalLedger {
+    /// Registry for a pass that runs on the SDK, on the given network.
+    pub(crate) fn for_network(network_id: [u8; 32]) -> Self {
+        Self {
+            sdk_contract_ids: Some(sdk_contract_ids(network_id)),
+            ..Self::default()
+        }
+    }
+
+    fn owns_contract(&self, address: &ScAddress) -> bool {
+        let registered_through_sdk = match (address, &self.sdk_contract_ids) {
+            (ScAddress::Contract(ContractId(Hash(id))), Some(derived)) => {
+                is_sdk_counter(id) || derived.contains(id)
+            }
+            _ => false,
+        };
+        registered_through_sdk || self.addresses.borrow().contains(address)
+    }
+
     pub(crate) fn mark_address(&self, address: ScAddress) {
         self.addresses.borrow_mut().insert(address);
     }
@@ -80,10 +155,21 @@ impl LocalLedger {
         self.code_hashes.borrow_mut().insert(Hash(hash));
     }
 
+    /// Whether `key` is locally supplied code. Unlike addresses, code can
+    /// become local after the Host has already asked for it.
+    fn owns_code(&self, key: &LedgerKey) -> bool {
+        matches!(
+            key,
+            LedgerKey::ContractCode(code)
+                if (self.sdk_contract_ids.is_some() && is_sdk_counter(&code.hash.0))
+                    || self.code_hashes.borrow().contains(&code.hash)
+        )
+    }
+
     pub(crate) fn owns(&self, key: &LedgerKey) -> bool {
         match key {
-            LedgerKey::ContractCode(code) => self.code_hashes.borrow().contains(&code.hash),
-            LedgerKey::ContractData(data) => self.addresses.borrow().contains(&data.contract),
+            LedgerKey::ContractCode(_) => self.owns_code(key),
+            LedgerKey::ContractData(data) => self.owns_contract(&data.contract),
             LedgerKey::Account(account) => self
                 .addresses
                 .borrow()
@@ -258,9 +344,15 @@ impl CaptureBuilder {
 
         let mut materialized = self.materialize(&keys)?;
         materialized = self.expand_code_closure(&mut keys, materialized)?;
+        let mut uploaded = BTreeSet::new();
 
         for round in 1..=self.max_discovery_rounds {
-            let local = Rc::new(LocalLedger::default());
+            let local = Rc::new(LocalLedger::for_network(
+                materialized.ledger_info.network_id,
+            ));
+            for hash in &uploaded {
+                local.mark_code(*hash);
+            }
             let source = Rc::new(TrackingSource::rpc_with_local(
                 materialized.coverage.clone(),
                 self.transport.clone(),
@@ -279,12 +371,17 @@ impl CaptureBuilder {
                 ));
             }
 
-            let mut requested = source.requested_keys();
-            for (key, _) in env
+            let stored = env
                 .host()
                 .get_stored_entries()
-                .map_err(|_| CaptureError::HostInspection)?
-            {
+                .map_err(|_| CaptureError::HostInspection)?;
+            // New local code needs one more pass that does not ask for it.
+            let newly_uploaded = source.adopt_uploaded_code(&stored);
+            let mut added = newly_uploaded.len();
+            uploaded.extend(newly_uploaded);
+
+            let mut requested = source.requested_keys();
+            for (key, _) in stored {
                 let key = (*key).clone();
                 if local.owns(&key) {
                     continue;
@@ -292,9 +389,8 @@ impl CaptureBuilder {
                 requested.insert(key_id(&key)?, key);
             }
 
-            let mut added = 0_usize;
             for (_, key) in requested {
-                if is_state_archival_key(&key) {
+                if is_state_archival_key(&key) || local.owns_code(&key) {
                     continue;
                 }
                 let id = key_id(&key)?;
@@ -672,7 +768,9 @@ impl CapturedFixture {
             ledger_info: self.fixture.ledger_snapshot().ledger_info(),
             coverage: self.coverage.clone(),
         };
-        let local = Rc::new(LocalLedger::default());
+        let local = Rc::new(LocalLedger::for_network(
+            materialized.ledger_info.network_id,
+        ));
         let source = self.replay_source(local.clone());
         let env = env_from_materialized(&materialized, source.clone());
         let outcome = catch_unwind(AssertUnwindSafe(|| {
@@ -683,6 +781,7 @@ impl CapturedFixture {
             .host()
             .get_stored_entries()
             .map_err(|_| CaptureError::HostInspection)?;
+        source.adopt_uploaded_code(&stored);
         self.verify_replay_keys(&source, &local, stored.iter().map(|(key, _)| key.as_ref()))?;
         outcome.map_err(|_| CaptureError::ScenarioPanicked)
     }
@@ -1380,7 +1479,7 @@ trait Transport {
 pub(crate) struct TrackingSource {
     cache: RefCell<BTreeMap<KeyId, LookupState>>,
     requested: RefCell<BTreeMap<KeyId, LedgerKey>>,
-    unknown: RefCell<BTreeSet<KeyId>>,
+    unknown: RefCell<BTreeMap<KeyId, LedgerKey>>,
     transport: Option<Rc<dyn Transport>>,
     local: Rc<LocalLedger>,
     network_protocol_version: u32,
@@ -1415,7 +1514,7 @@ impl TrackingSource {
         Self {
             cache: RefCell::new(cache),
             requested: RefCell::new(BTreeMap::new()),
-            unknown: RefCell::new(BTreeSet::new()),
+            unknown: RefCell::new(BTreeMap::new()),
             transport,
             local,
             network_protocol_version,
@@ -1433,8 +1532,41 @@ impl TrackingSource {
         self.requested.borrow().clone()
     }
 
+    /// Keys that a strict replay needed and neither the capture nor the
+    /// scenario supplied. Call [`Self::adopt_uploaded_code`] first.
     pub(crate) fn unknown_keys(&self) -> BTreeSet<KeyId> {
-        self.unknown.borrow().clone()
+        self.unknown
+            .borrow()
+            .iter()
+            .filter(|(_, key)| !self.local.owns_code(key))
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
+    /// Marks code that the scenario uploaded itself as local and returns the
+    /// hashes that were not local before.
+    ///
+    /// `Env::register` and `Deployer::upload_contract_wasm` bypass Kanatoko, so
+    /// this is recognised afterwards: contract code that is in the Host's
+    /// storage without the network having it can only come from an upload.
+    pub(crate) fn adopt_uploaded_code(&self, stored: &[StoredEntry]) -> Vec<[u8; 32]> {
+        let cache = self.cache.borrow();
+        let mut adopted = Vec::new();
+        for (key, entry) in stored {
+            let LedgerKey::ContractCode(code) = key.as_ref() else {
+                continue;
+            };
+            if entry.is_none() || self.local.owns(key) {
+                continue;
+            }
+            let on_network = key_id(key)
+                .is_ok_and(|id| matches!(cache.get(&id), Some(LookupState::Present(..))));
+            if !on_network {
+                self.local.mark_code(code.hash.0);
+                adopted.push(code.hash.0);
+            }
+        }
+        adopted
     }
 
     pub(crate) fn rpc_reads(&self) -> u64 {
@@ -1478,8 +1610,15 @@ impl SnapshotSource for TrackingSource {
         }
 
         let Some(transport) = &self.transport else {
-            self.unknown.borrow_mut().insert(id);
-            return Err(Self::host_error());
+            self.unknown.borrow_mut().insert(id, (**key).clone());
+            // An upload first checks whether the code already exists. Let it
+            // proceed; if nothing is uploaded, the key is still unknown when
+            // the replay is verified.
+            return if matches!(key.as_ref(), LedgerKey::ContractCode(_)) {
+                Ok(None)
+            } else {
+                Err(Self::host_error())
+            };
         };
         self.rpc_reads.set(self.rpc_reads.get() + 1);
         let batch = match transport.ledger_entries(&[(**key).clone()]) {
@@ -2759,6 +2898,86 @@ mod tests {
         assert_eq!(fake.ledger_entry_reads(), reads_after_capture);
 
         fs::remove_file(path).unwrap();
+    }
+
+    /// Code registered through the SDK must not end up in the fixture, so that
+    /// the next build replays against it without another capture.
+    #[test]
+    fn auto_runner_keeps_sdk_registered_code_out_of_the_fixture() {
+        use crate::auto::{AutoRunner, CacheStatus};
+
+        let fake = FakeTransport::from_soroswap_snapshot();
+        let path = test_bundle_path("auto-runner-sdk-registered-wasm");
+        let quote = |fork: &crate::auto::ScenarioFork<'_>, candidate: &Address| {
+            local_wrapper::Client::new(fork.env(), candidate)
+                .router_get_amounts_out(&ONE_USDC, &usdc_to_xlm_path(fork.env()))
+        };
+
+        let first = AutoRunner::with_builder(builder(&fake), MAINNET_PASSPHRASE)
+            .cache(&path)
+            .run(|fork| {
+                let args = (fork.contract(ROUTER_ID), fork.contract(PAIR_ID));
+                let candidate = fork.env().register(local_wrapper::WASM, args);
+                assert!(quote(fork, &candidate).get(1).unwrap() > 0);
+            })
+            .unwrap();
+        assert_eq!(first.cache_status(), CacheStatus::Created);
+        let local_code = key_id(&LedgerKey::ContractCode(LedgerKeyContractCode {
+            hash: Hash(Sha256::digest(local_wrapper::WASM).into()),
+        }))
+        .unwrap();
+        let network_id = Sha256::digest(MAINNET_PASSPHRASE).into();
+        let local_instance = key_id(&contract_instance_key(ScAddress::Contract(ContractId(
+            Hash(sdk_contract_id(network_id, 1)),
+        ))))
+        .unwrap();
+        let coverage = &first.fixture().coverage;
+        assert!(!coverage.contains_key(&local_code));
+        assert!(!coverage.contains_key(&local_instance));
+        assert!(!coverage.is_empty());
+
+        let reads_after_capture = fake.ledger_entry_reads();
+        let rebuilt = AutoRunner::with_builder(builder(&fake), MAINNET_PASSPHRASE)
+            .cache(&path)
+            .run(|fork| {
+                let other = fork.env().register(local_stateful::WASM, (41_i64,));
+                assert_eq!(fork.invoke::<i64>(&other, "increment", (1_i64,)), 42);
+                let args = (fork.contract(ROUTER_ID), fork.contract(PAIR_ID));
+                let candidate = fork.env().register(local_wrapper::WASM, args);
+                assert!(quote(fork, &candidate).get(1).unwrap() > 0);
+            })
+            .unwrap();
+        assert_eq!(rebuilt.cache_status(), CacheStatus::Hit);
+        assert_eq!(fake.ledger_entry_reads(), reads_after_capture);
+        fs::remove_file(path).unwrap();
+    }
+
+    /// Uploading a build that the network already has reads network state.
+    #[test]
+    fn uploading_code_that_exists_on_the_network_is_captured() {
+        let fake = FakeTransport::from_soroswap_snapshot();
+        let deployed = captured_snapshot()
+            .ledger_entries
+            .into_iter()
+            .find_map(|(_, (entry, _))| match entry.data {
+                LedgerEntryData::ContractCode(code) => Some(code),
+                _ => None,
+            })
+            .unwrap();
+        let captured = builder(&fake)
+            .capture(|env| {
+                env.deployer()
+                    .upload_contract_wasm(deployed.code.as_slice());
+            })
+            .unwrap();
+        let key = key_id(&LedgerKey::ContractCode(LedgerKeyContractCode {
+            hash: deployed.hash.clone(),
+        }))
+        .unwrap();
+        assert!(matches!(
+            captured.coverage.get(&key),
+            Some(LookupState::Present(_, _))
+        ));
     }
 
     #[test]
