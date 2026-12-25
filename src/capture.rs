@@ -37,6 +37,7 @@ use thiserror::Error;
 
 use crate::{
     fixture::{executed_protocol_version, ProtocolPolicy, UnsupportedProtocol},
+    fixture_json,
     runtime::{configure_fork_env, fork_env, ForkEnvSeed},
     FixtureError, FrozenFixture, StrictFork, SUPPORTED_PROTOCOL_VERSION,
 };
@@ -574,7 +575,8 @@ impl CapturedFixture {
     ///
     /// The temporary file is created and synced in the destination directory,
     /// then renamed over `path`. The separate frozen ledger snapshot format is
-    /// not changed by this API.
+    /// not changed by this API. The file matches Prettier's default layout, and
+    /// reformatting it does not affect its digests.
     ///
     /// # Errors
     ///
@@ -582,9 +584,9 @@ impl CapturedFixture {
     /// atomically renamed.
     pub fn write_file(&self, path: impl AsRef<Path>) -> Result<(), CaptureError> {
         let bundle = self.to_bundle()?;
-        let bytes =
-            serde_json::to_vec_pretty(&bundle).map_err(|_| CaptureError::MalformedCaptureBundle)?;
-        atomic_write(path.as_ref(), &bytes)
+        let json = serde_json::to_string_pretty(&bundle)
+            .map_err(|_| CaptureError::MalformedCaptureBundle)?;
+        atomic_write(path.as_ref(), fixture_json::format(&json).as_bytes())
     }
 
     /// Reads and validates a versioned capture bundle before constructing an

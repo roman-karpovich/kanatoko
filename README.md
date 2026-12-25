@@ -171,6 +171,28 @@ Use `.cache(path)` to override the path, `.refresh()` to force a cold capture
 with an empty key inventory, or `.offline()` in CI to replay the cached ledger
 as an explicitly pinned snapshot with zero transport calls.
 
+### Format checks on fixtures
+
+Fixtures are written in the layout of Prettier's default options, so
+`prettier --check` accepts them. Biome accepts them too if it indents JSON with
+two spaces. Its own default is tabs, which needs an override in `biome.json`:
+
+```json
+{
+  "overrides": [
+    {
+      "includes": ["**/tests/fixtures/**/*.json"],
+      "json": { "formatter": { "indentStyle": "space" } }
+    }
+  ]
+}
+```
+
+With other options, let the formatter rewrite the fixture or exclude it, for
+example with `tests/fixtures/*.json` in `.prettierignore`. Reformatting is safe:
+the digests cover the ledger entries, not the text of the file. That also
+applies to fixtures written by an older version.
+
 ## Offline example
 
 `examples/offline_replay.rs` replays the committed Soroswap XLM/USDC Mainnet
