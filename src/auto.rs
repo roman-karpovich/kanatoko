@@ -236,7 +236,7 @@ enum CaptureSource {
     Http {
         rpc_url: String,
     },
-    #[cfg(test)]
+    #[cfg(all(test, feature = "capture"))]
     Builder(CaptureBuilder),
 }
 
@@ -255,7 +255,7 @@ impl AutoRunner {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, feature = "capture"))]
     pub(crate) fn with_builder(
         builder: CaptureBuilder,
         network_passphrase: impl Into<String>,
@@ -314,7 +314,7 @@ impl AutoRunner {
     #[must_use]
     pub fn allow_newer_protocol(mut self) -> Self {
         self.protocol_policy = ProtocolPolicy::AllowNewer;
-        #[cfg(test)]
+        #[cfg(all(test, feature = "capture"))]
         if let CaptureSource::Builder(builder) = self.source {
             self.source = CaptureSource::Builder(builder.allow_newer_protocol());
         }
@@ -409,7 +409,7 @@ impl AutoRunner {
                 }
                 self.run_online(&builder, &scenario)
             }
-            #[cfg(test)]
+            #[cfg(all(test, feature = "capture"))]
             CaptureSource::Builder(builder) => self.run_online(builder, &scenario),
         }
     }
@@ -1189,7 +1189,7 @@ pub enum AutoRunError {
     OfflineCacheMissing { path: PathBuf },
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "capture"))]
 mod tests {
     use soroban_env_host::xdr::{
         ContractDataDurability, ContractDataEntry, ContractExecutableExternalRef, ExtensionPoint,

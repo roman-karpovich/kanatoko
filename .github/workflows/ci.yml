@@ -43,6 +43,18 @@ jobs:
       - name: Test with the current Host only
         run: cargo test --locked --no-default-features --features host-30
 
+      - name: Test offline replay without the network packages
+        run: |
+          cargo clippy --locked --all-targets --no-default-features --features replay -- -D warnings
+          cargo test --locked --no-default-features --features replay
+          if cargo tree --locked --edges normal --prefix none \
+            --no-default-features --features replay |
+            grep -E '^(ureq|url|rustls|ring|webpki-roots) '
+          then
+            echo "The replay feature must not depend on network packages" >&2
+            exit 1
+          fi
+
       - name: Test the base library without replay or capture
         run: cargo test --locked --no-default-features
 

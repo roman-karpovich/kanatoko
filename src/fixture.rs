@@ -26,7 +26,7 @@ pub(crate) enum ProtocolPolicy {
     Exact,
     /// [`SUPPORTED_PROTOCOL_VERSION`] or exactly one protocol above it.
     AllowNewer,
-    #[cfg(feature = "host-30")]
+    #[cfg(feature = "replay")]
     ReplayHosts,
 }
 
@@ -39,7 +39,7 @@ impl ProtocolPolicy {
             Self::AllowNewer => {
                 found == SUPPORTED_PROTOCOL_VERSION || found == NEWER_PROTOCOL_VERSION
             }
-            #[cfg(feature = "host-30")]
+            #[cfg(feature = "replay")]
             Self::ReplayHosts => {
                 #[cfg(feature = "host-29")]
                 if found == host29::VERSION.interface.protocol {
