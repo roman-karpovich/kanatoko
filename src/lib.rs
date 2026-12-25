@@ -33,6 +33,8 @@ mod auto;
 #[cfg(feature = "capture")]
 mod capture;
 #[cfg(feature = "capture")]
+mod inspect;
+#[cfg(feature = "capture")]
 mod strict;
 
 #[cfg(feature = "capture")]
@@ -44,6 +46,8 @@ pub use auto::{
 pub use capture::{
     CaptureBuilder, CaptureError, CaptureProvenance, CaptureReport, CapturedFixture,
 };
+#[cfg(feature = "capture")]
+pub use inspect::{inspect_fixture, EntryText, TextItem, TextKind};
 #[cfg(feature = "capture")]
 pub use strict::{
     AppliedAuthMode, AuthMode, AuthorizationTree, CandidateInstallMode, CandidateRegistration,

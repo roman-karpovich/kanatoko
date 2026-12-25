@@ -2,15 +2,16 @@
 
 use std::{
     error::Error,
+    fmt::Write as _,
     fs,
     path::{Path, PathBuf},
 };
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use kanatoko::{
-    AuthMode, CandidateRegistration, CaptureBuilder, CaptureProvenance, CapturedFixture,
-    ExecutionMode, InvokeErrorKind, InvokeOutcome, InvokeRequest, LedgerValue, Receipt,
-    StateChange, StrictFork, StrictForkError,
+    inspect_fixture, AuthMode, CandidateRegistration, CaptureBuilder, CaptureProvenance,
+    CapturedFixture, ExecutionMode, InvokeErrorKind, InvokeOutcome, InvokeRequest, LedgerValue,
+    Receipt, StateChange, StrictFork, StrictForkError, TextKind,
 };
 use serde_json::{json, Value};
 use soroban_env_host::xdr::{
@@ -57,6 +58,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             bundle,
             allow_newer_protocol,
         } => capture(&rpc_url, &bundle, allow_newer_protocol),
+        Options::Inspect { fixture } => inspect(&fixture),
         Options::Run {
             fixture,
             candidate,
@@ -102,6 +104,40 @@ fn capture(
     );
     println!("bundle: {}", bundle_path.display());
     println!("offline replay: ok");
+    Ok(())
+}
+
+/// Prints the readable text of a fixture. Values come from the network, so
+/// they are escaped before they reach the terminal.
+fn inspect(fixture: &Path) -> Result<(), Box<dyn Error>> {
+    let mut output = String::new();
+    let mut owner = None;
+    for entry in inspect_fixture(fixture)? {
+        if owner.as_ref() != Some(&entry.owner) {
+            if owner.is_some() {
+                output.push('\n');
+            }
+            writeln!(output, "{}", entry.owner)?;
+            owner = Some(entry.owner);
+        }
+        let absent = if entry.present { "" } else { " (absent)" };
+        writeln!(output, "  {}{absent}", entry.key)?;
+        // The line above already shows the whole key.
+        for item in entry
+            .text
+            .iter()
+            .filter(|item| !item.path.starts_with("key"))
+        {
+            let raw = item.kind == TextKind::Symbol
+                || (item.kind == TextKind::Bytes && item.value.starts_with("0x"));
+            if raw {
+                writeln!(output, "    {}: {}", item.path, item.value.escape_debug())?;
+            } else {
+                writeln!(output, "    {}: {:?}", item.path, item.value)?;
+            }
+        }
+    }
+    print!("{output}");
     Ok(())
 }
 
@@ -638,6 +674,9 @@ enum Options {
         bundle: PathBuf,
         allow_newer_protocol: bool,
     },
+    Inspect {
+        fixture: PathBuf,
+    },
     Run {
         fixture: PathBuf,
         candidate: CandidateArtifact,
@@ -654,6 +693,14 @@ impl Options {
         };
         if matches!(command.as_str(), "help" | "--help" | "-h") {
             return Ok(Self::Help);
+        }
+        if command == "inspect" {
+            let (Some(fixture), None) = (args.next(), args.next()) else {
+                return Err("usage: kanatoko inspect FILE".into());
+            };
+            return Ok(Self::Inspect {
+                fixture: PathBuf::from(fixture),
+            });
         }
         let scenario = args
             .next()
@@ -791,6 +838,8 @@ fn print_help() {
          Run the strict workflow fully offline:\n  \
          kanatoko run soroswap-xlm-usdc [--fixture PATH] [--format text|json]\n  \
          [--candidate-wasm PATH --candidate-sha256 HEX] [--allow-newer-protocol]\n\n\
+         List the names, strings and hashes a fixture holds, before publishing it:\n  \
+         kanatoko inspect FILE\n\n\
          --allow-newer-protocol accepts a ledger exactly one protocol newer than\n\
          the Host and executes it on the Host's own protocol. Captures keep the\n\
          real network protocol; Host behaviour may differ from the network.\n"

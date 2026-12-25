@@ -180,6 +180,64 @@ capture and prints a 1 USDC to XLM quote, using only that bundle and no RPC:
 cargo run --locked --features capture --example offline_replay
 ```
 
+## Before you publish a fixture
+
+A fixture is a copy of ledger entries. If a contract stores names, handles,
+contact details or hashes of email addresses, the fixture can hold them too, and
+committing it to a public repository publishes them again. A fixture cannot be
+redacted later: its digests cover every entry, so an edited file no longer
+loads.
+
+List what a fixture holds before the first commit and after every refresh:
+
+```sh
+cargo install kanatoko
+kanatoko inspect tests/fixtures/registry.json
+```
+
+```text
+CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526
+  Handle("example-absent") (absent)
+  Member(7)
+    value.email_hash: 0xabababababababababababababababababababababababababababababababab
+    value.handle: "example-handle"
+```
+
+The output is grouped by contract and ledger entry. `(absent)` marks a key that
+the scenario looked up and the network did not have; the key itself is in the
+file. Check for:
+
+- names, handles, email addresses, phone numbers and links to profiles;
+- hashes, shown as `0x...`: a hash of an email address or a phone number can be
+  matched against a list of known ones, so treat it as personal data;
+- content identifiers that lead to a profile or a document elsewhere;
+- account addresses, if the contract ties them to a person. Those in entry keys
+  are shown, those inside values are not.
+
+The command does not search contract WASM. It only reads the file, so it also
+works for other networks and older protocols.
+
+If something should not be published, capture again with a scenario that does
+not read those entries, or use a contract and accounts of your own on testnet.
+Deleting the file in a later commit leaves it in the Git history.
+
+A test can guard a fixture that gets refreshed:
+
+```rust,ignore
+use kanatoko::{inspect_fixture, TextKind};
+
+#[test]
+fn fixture_holds_no_free_text() {
+    for entry in inspect_fixture("tests/fixtures/registry.json").unwrap() {
+        for item in &entry.text {
+            assert_ne!(item.kind, TextKind::String, "{}: {item:?}", entry.key);
+        }
+    }
+}
+```
+
+`CapturedFixture::readable_text()` returns the same list for a loaded fixture.
+
 ## Network and RPC
 
 `mainnet()` and `testnet()` expose the same API and default RPC endpoints, but

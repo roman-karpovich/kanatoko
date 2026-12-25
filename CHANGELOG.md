@@ -2,6 +2,13 @@
 
 All notable changes to Kanatoko are documented in this file.
 
+## Unreleased
+
+- Add `kanatoko inspect FILE`, `inspect_fixture` and
+  `CapturedFixture::readable_text` to list the strings, symbols and bytes a
+  fixture holds, grouped by contract and ledger entry. The README explains what
+  to check before committing a fixture to a public repository.
+
 ## 30.1.2 - 2026-12-21
 
 - Update the lockfile to Soroban SDK and ledger snapshot 30.1.0. Projects
