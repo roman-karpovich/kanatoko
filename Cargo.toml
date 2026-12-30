@@ -14,10 +14,13 @@ categories = ["development-tools::testing"]
 
 [features]
 default = ["multihost"]
+# Offline replay of saved fixtures on the current Host, without the network.
+replay = ["dep:base64", "dep:serde", "dep:serde_json"]
 host-30 = ["capture"]
 host-29 = ["host-30", "dep:host29"]
 multihost = ["host-29", "host-30"]
-capture = ["dep:base64", "dep:serde", "dep:serde_json", "dep:ureq"]
+# Adds recording from a live network, with its HTTP and TLS packages.
+capture = ["replay", "dep:ureq"]
 
 [dependencies]
 # SDK 29.0.1 pins Host 29.0.1. Older SDKs can coexist with Host 29.0.2.
@@ -46,7 +49,7 @@ required-features = ["host-29"]
 [[example]]
 name = "offline_replay"
 path = "examples/offline_replay.rs"
-required-features = ["capture"]
+required-features = ["replay"]
 
 [lints.rust]
 unsafe_code = "forbid"

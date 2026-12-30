@@ -57,6 +57,26 @@ reproduce the failure rather than certify the example for production.
 kanatoko = { version = "30", features = ["capture"] }
 ```
 
+`capture` records from a live network, so it brings an HTTP and TLS stack. A
+test that only replays a committed fixture can leave that out:
+
+```toml
+[dev-dependencies]
+kanatoko = { version = "30", default-features = false, features = ["replay"] }
+```
+
+Next to `soroban-sdk` this adds 3 packages to `Cargo.lock` instead of 48. The
+API is the same, including `mainnet()`, `testnet()` and `multihost::replay`,
+but a run without `.offline()` fails with an error that names the `capture`
+feature. To refresh the fixture, enable it for that one command:
+
+```sh
+cargo test --features kanatoko/capture
+```
+
+`replay` covers Protocol 30 fixtures. Replaying a Protocol 29 fixture needs the
+`host-29` feature, which includes `capture`.
+
 Choose the Kanatoko major that matches the ledger protocol being captured.
 The selected Host executes finalized contract WASM built for that protocol or
 an older one:
