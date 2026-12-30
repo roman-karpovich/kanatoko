@@ -4,7 +4,7 @@
 //! contacts an RPC endpoint. Run it with:
 //!
 //! ```sh
-//! cargo run --locked --features capture --example offline_replay
+//! cargo run --locked --no-default-features --features replay --example offline_replay
 //! ```
 
 use kanatoko::soroban_sdk::{vec, Vec};

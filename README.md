@@ -62,13 +62,17 @@ test that only replays a committed fixture can leave that out:
 
 ```toml
 [dev-dependencies]
-kanatoko = { version = "30", default-features = false, features = ["replay"] }
+kanatoko = { version = "30.2", default-features = false, features = ["replay"] }
 ```
 
-Next to `soroban-sdk` this adds 3 packages to `Cargo.lock` instead of 48. The
-API is the same, including `mainnet()`, `testnet()` and `multihost::replay`,
-but a run without `.offline()` fails with an error that names the `capture`
-feature. To refresh the fixture, enable it for that one command:
+Use `mainnet().cache(path).offline()`, `testnet().cache(path).offline()` or
+`multihost::replay` (mainnet only). Reads outside the fixture still fail.
+Without `capture`, an online run fails before any network request. Cargo combines
+features across dependencies, so check `cargo tree -e features -i kanatoko`
+if another dependency also enables `capture`.
+
+A separate recording command can enable `capture` for one run. For example,
+if your test calls `.refresh()`:
 
 ```sh
 cargo test --features kanatoko/capture
@@ -197,7 +201,7 @@ as an explicitly pinned snapshot with zero transport calls.
 capture and prints a 1 USDC to XLM quote, using only that bundle and no RPC:
 
 ```sh
-cargo run --locked --features capture --example offline_replay
+cargo run --locked --no-default-features --features replay --example offline_replay
 ```
 
 ## Network and RPC

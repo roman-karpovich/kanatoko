@@ -2,12 +2,13 @@
 
 All notable changes to Kanatoko are documented in this file.
 
-## Unreleased
+## 30.2.0 - 2026-12-30
 
-- Add the `replay` feature for tests that only replay committed fixtures. It
-  has the same API as `capture` without the HTTP and TLS packages; next to
-  `soroban-sdk` it adds 3 packages to a lockfile instead of 48. Existing
-  features and defaults are unchanged and still include `capture`.
+- Replay saved Protocol 30 fixtures without pulling in the HTTP client or TLS.
+  Set `default-features = false, features = ["replay"]` and use `.offline()`.
+  Unrecorded reads still fail. To record or refresh a fixture, enable `capture`.
+- Existing features, defaults and fixture formats are unchanged. Existing
+  consumers can upgrade without changing their code or recapturing state.
 
 ## 30.1.2 - 2026-12-21
 

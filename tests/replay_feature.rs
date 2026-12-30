@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use kanatoko::{mainnet, multihost, CacheStatus};
+use kanatoko::{mainnet, multihost, AutoRunError, CacheStatus, CaptureError};
 
 const BUNDLE: &str = "fixtures/mainnet/soroswap-xlm-usdc/auto-capture.json";
 const XLM: &str = "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA";
@@ -27,6 +27,21 @@ fn replays_a_saved_fixture_through_the_multihost_session() {
     let protocol = multihost::replay(Path::new(BUNDLE), &[], |fork| fork.protocol_version());
 
     assert_eq!(protocol, 30);
+}
+
+#[test]
+fn offline_replay_rejects_an_uncaptured_read_even_if_the_call_error_is_handled() {
+    let result = mainnet().cache(BUNDLE).offline().run(|fork| {
+        let missing = fork.contract("CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4");
+        assert!(fork.try_invoke::<u32>(&missing, "decimals", ()).is_err());
+    });
+
+    assert!(matches!(
+        result,
+        Err(AutoRunError::Capture(CaptureError::UnknownLedgerKeys {
+            count: 1
+        }))
+    ));
 }
 
 #[cfg(not(feature = "capture"))]
